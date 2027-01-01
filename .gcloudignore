@@ -1,0 +1,5 @@
+*
+!web
+!server
+!Dockerfile
+**/.DS_Store

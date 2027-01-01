@@ -1,0 +1,41 @@
+/* 離線幾何工具：牆板（可帶窗洞與砲擊破口）、方塊、管線、碎塊。單位公尺，Y 朝上 */
+import { MOVE, SHOT } from '../web/js/sim/bvh.js';
+export const BOTH = MOVE|SHOT;
+export const add = (a, b, k = 1) => [a[0]+b[0]*k, a[1]+b[1]*k, a[2]+b[2]*k], sub = (a, b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]], mul = (a, k) => [a[0]*k, a[1]*k, a[2]*k], dot = (a, b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2], cross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]], len = a => Math.hypot(...a), norm = a => mul(a, 1/(len(a) || 1));
+let seed = 7; export const srand = s => { seed = s; }, seedOf = () => seed, rnd = (a = 1, b) => { seed = (seed*1664525+1013904223) >>> 0; const r = seed/4294967296; return b === undefined ? r*a : a+(b-a)*r; }, pick = a => a[rnd(a.length) | 0];
+const hs = (x, y, z) => { let h = Math.imul(x, 374761393)^Math.imul(y, 668265263)^Math.imul(z, 2147483647/3 | 0); h = Math.imul(h^h >>> 13, 1274126177); return ((h^h >>> 16) >>> 0)/4294967296; }, f_ = t => t*t*(3-2*t), lp = (a, b, t) => a+(b-a)*t;
+export function noise(x, y, z = 0) { const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), u = f_(x-X), v = f_(y-Y), w = f_(z-Z); return lp(lp(lp(hs(X, Y, Z), hs(X+1, Y, Z), u), lp(hs(X, Y+1, Z), hs(X+1, Y+1, Z), u), v), lp(lp(hs(X, Y, Z+1), hs(X+1, Y, Z+1), u), lp(hs(X, Y+1, Z+1), hs(X+1, Y+1, Z+1), u), v), w)*2-1; }
+export const ss = (a, b, v) => { const t = Math.min(1, Math.max(0, (v-a)/(b-a))); return t*t*(3-2*t); };
+
+export class Geo {
+  constructor() { this.g = {}; this.tint = 0; this.cuts = []; this.pre = ''; this.cell = 1.25; this.fine = .36; this.off = [0, 0, 0]; }
+  grp(m) { if (m !== '_') m = this.pre+m; return this.g[m] ||= { p: [], n: [], uv: [], w: [], i: [], f: [] }; }
+  /* 凸多邊形，逆時針朝外。w 是每個頂點的剝落程度 */
+  poly(m, P, f = BOTH, w = 0, N, uv) { const g = this.grp(m), b = g.p.length/3; N ||= norm(cross(sub(P[1], P[0]), sub(P[2], P[0]))); if (!isFinite(N[0])) return; const a = N.map(Math.abs), ax = a[1] > a[0] && a[1] > a[2] ? 1 : a[0] > a[2] ? 0 : 2; const of = this.off; P.forEach((p, k) => { g.p.push(p[0]+of[0], p[1]+of[1], p[2]+of[2]); g.n.push(...N); const t = uv ? uv[k] : ax === 1 ? [p[0], p[2]] : ax === 0 ? [p[2], p[1]] : [p[0], p[1]]; g.uv.push(...t); g.w.push(Array.isArray(w) ? w[k] : w, this.tint); }); for (let k = 2; k < P.length; k++) { g.i.push(b, b+k-1, b+k); g.f.push(f); } }
+  /* 方塊：中心、半徑、三軸 */
+  box(m, c, h, X = [1, 0, 0], Y = [0, 1, 0], Z, f = BOTH, w = 0) { Z ||= cross(X, Y); const v = (a, b, d) => [0, 1, 2].map(k => c[k]+X[k]*h[0]*a+Y[k]*h[1]*b+Z[k]*h[2]*d), q = (A, B, C, D, U, V) => this.poly(m, [A, B, C, D], f, w, undefined, [[0, 0], [U, 0], [U, V], [0, V]].map(t => [t[0]+c[0]*.7, t[1]+c[2]*.7])); const [a, b, d] = h.map(x => x*2); q(v(-1, -1, 1), v(1, -1, 1), v(1, 1, 1), v(-1, 1, 1), a, b); q(v(1, -1, -1), v(-1, -1, -1), v(-1, 1, -1), v(1, 1, -1), a, b); q(v(1, -1, 1), v(1, -1, -1), v(1, 1, -1), v(1, 1, 1), d, b); q(v(-1, -1, -1), v(-1, -1, 1), v(-1, 1, 1), v(-1, 1, -1), d, b); q(v(-1, 1, 1), v(1, 1, 1), v(1, 1, -1), v(-1, 1, -1), a, d); q(v(-1, -1, -1), v(1, -1, -1), v(1, -1, 1), v(-1, -1, 1), a, d); }
+  /* 窗框條：只畫內外兩面 */
+  bar(m, c, h, U, V, N) { const q = s => { const v = (a, b) => [0, 1, 2].map(k => c[k]+U[k]*h[0]*a+V[k]*h[1]*b+N[k]*h[2]*s); return s > 0 ? [v(-1, -1), v(1, -1), v(1, 1), v(-1, 1)] : [v(1, -1), v(-1, -1), v(-1, 1), v(1, 1)]; }; this.poly(m, q(1), 0); this.poly(m, q(-1), 0); }
+  beam(m, a, b, w, h, f = BOTH, wr = 0) { const X = norm(sub(b, a)), up = Math.abs(X[1]) > .95 ? [1, 0, 0] : [0, 1, 0], Z = norm(cross(X, up)), Y = cross(Z, X); this.box(m, mul(add(a, b), .5), [len(sub(b, a))/2, h/2, w/2], X, Y, Z, f, wr); }
+  /* 圓管折線 */
+  tube(m, pts, r, k = 5, f = 0) { const g = this.grp(m), b = g.p.length/3; let L = 0; pts.forEach((p, i) => { const d = norm(sub(pts[Math.min(i+1, pts.length-1)], pts[Math.max(i-1, 0)])), u = norm(cross(d, Math.abs(d[1]) > .9 ? [1, 0, 0] : [0, 1, 0])), v = cross(d, u), R = Array.isArray(r) ? r[i] : r; if (i) L += len(sub(p, pts[i-1])); for (let j = 0; j <= k; j++) { const t = j/k*Math.PI*2, n = add(mul(u, Math.cos(t)), v, Math.sin(t)); g.p.push(...add(add(p, n, R), this.off)); g.n.push(...n); g.uv.push(t*R, L); g.w.push(0, this.tint); } }); for (let i = 0; i < pts.length-1; i++) for (let j = 0; j < k; j++) { const a = b+i*(k+1)+j, c = a+k+1; g.i.push(a, a+1, c, a+1, c+1, c); g.f.push(f, f); } }
+  /* 碎塊：扭曲的方塊 */
+  chunk(m, c, s, f = 0) { const a = rnd(6.28), b = rnd(-.7, .7), X = [Math.cos(a)*Math.cos(b), Math.sin(b), Math.sin(a)*Math.cos(b)], Z = norm(cross(X, [0, 1, 0])), Y = cross(Z, X), h = [s*rnd(.5, 1), s*rnd(.25, .7), s*rnd(.4, .9)], V = []; for (let i = 0; i < 8; i++) { const j = () => rnd(.55, 1.05), e = [(i&1 ? 1 : -1)*h[0]*j(), (i&2 ? 1 : -1)*h[1]*j(), (i&4 ? 1 : -1)*h[2]*j()]; V.push([0, 1, 2].map(k => c[k]+X[k]*e[0]+Y[k]*e[1]+Z[k]*e[2])); } for (const q of [[4, 5, 7, 6], [1, 0, 2, 3], [5, 1, 3, 7], [0, 4, 6, 2], [6, 7, 3, 2], [0, 1, 5, 4]]) this.poly(m, q.map(i => V[i]), f, 1); }
+  /* 牆板：front 在 O 平面、往 -N 有厚度。us/vs 是格線，solid(i,j) 決定有沒有，sdf(p)>0 才保留 */
+  panel({ O, U, V, N, th, us, vs, solid = () => true, front, back = front, edge = front, sdf, wear = 1.3, f = this.pre ? 0 : BOTH, cell = this.cell, uv, fine = this.fine, side = front }) {
+    const split = (a, m) => { const o = [[a[0], 0]]; for (let i = 1; i < a.length; i++) { const n = Math.max(1, Math.ceil((a[i]-a[i-1])/m-.01)); for (let k = 1; k <= n; k++) o.push([a[i-1]+(a[i]-a[i-1])*k/n, i-1]); } return o; }, A = split(us, cell), B = split(vs, cell), at = (u, v, d = 0) => [0, 1, 2].map(k => O[k]+U[k]*u+V[k]*v-N[k]*d), iN = mul(N, -1), S = (u, v) => sdf ? sdf(at(u, v, th/2)) : 9;
+    const has = (i, j) => i > 0 && j > 0 && i < A.length && j < B.length && solid(A[i][1], B[j][1]), W = d => Math.max(0, Math.min(1, 1-d/wear)), UV = uv || ((u, v) => [u, v]);
+    const emit = (q, d) => { if (q.length < 3) return; const w = d.map(W), F = q.map(p => at(p[0], p[1])), R = q.map(p => at(p[0], p[1], th)); if (front) this.poly(front, F, f, w, N, q.map(p => UV(...p))); if (back) this.poly(back, R.reverse(), f, w.slice().reverse(), iN, q.map(p => UV(...p)).reverse()); };
+    const rim = (a, b, m, w) => { const p = at(...a), q = at(...b); this.poly(m, [q, p, at(...a, th), at(...b, th)], f, w, undefined, [[b[0]+b[1], 0], [a[0]+a[1], 0], [a[0]+a[1], th], [b[0]+b[1], th]]); };
+    for (let i = 1; i < A.length; i++) for (let j = 1; j < B.length; j++) {
+      if (!has(i, j)) continue; const u0 = A[i-1][0], u1 = A[i][0], v0 = B[j-1][0], v1 = B[j][0], dg = Math.hypot(u1-u0, v1-v0), dc = S((u0+u1)/2, (v0+v1)/2), sides = [!has(i, j-1), !has(i+1, j), !has(i, j+1), !has(i-1, j)]; if (dc < -dg*1.1) continue;
+      const nu = dc > dg*1.15 ? 1 : Math.max(1, Math.round((u1-u0)/fine)), nv = dc > dg*1.15 ? 1 : Math.max(1, Math.round((v1-v0)/fine)); const D = []; for (let a = 0; a <= nu; a++) for (let b = 0; b <= nv; b++) D.push(S(u0+(u1-u0)*a/nu, v0+(v1-v0)*b/nv));
+      if (nu*nv > 1 && Math.min(...D) > .02) { const k = [0, nu*(nv+1), nu*(nv+1)+nv, nv]; const q = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]; emit(q, k.map(x => D[x])); q.forEach((p, s) => { if (sides[s]) rim(p, q[(s+1)%4], side, 0); }); continue; }
+      for (let a = 0; a < nu; a++) for (let b = 0; b < nv; b++) {
+        const x0 = u0+(u1-u0)*a/nu, x1 = u0+(u1-u0)*(a+1)/nu, y0 = v0+(v1-v0)*b/nv, y1 = v0+(v1-v0)*(b+1)/nv, q = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], d = [D[a*(nv+1)+b], D[(a+1)*(nv+1)+b], D[(a+1)*(nv+1)+b+1], D[a*(nv+1)+b+1]], bd = [sides[0] && b === 0, sides[1] && a === nu-1, sides[2] && b === nv-1, sides[3] && a === 0], o = [], od = [], cut = [];
+        for (let k = 0; k < 4; k++) { const n = (k+1)%4, P = q[k], Q = q[n], a_ = d[k], b_ = d[n]; if (a_ >= 0) { o.push(P); od.push(a_); } let s = P, e = Q; if (a_*b_ < 0) { const t = a_/(a_-b_), X = [P[0]+(Q[0]-P[0])*t, P[1]+(Q[1]-P[1])*t]; o.push(X); od.push(0); cut.push([X, a_ >= 0]); if (a_ >= 0) e = X; else s = X; } if (bd[k] && (a_ >= 0 || b_ >= 0)) rim(s, e, side, 0); }
+        if (!o.length) continue; emit(o, od); for (let k = 0; k+1 < cut.length; k += 2) { const [p, q_] = cut[k][1] ? [cut[k][0], cut[k+1][0]] : [cut[k+1][0], cut[k][0]]; rim(p, q_, edge, 1); this.cuts.push([add(at(...p, th/2), this.off), add(at(...q_, th/2), this.off), N, U, V, edge]); }
+      }
+    }
+  }
+}

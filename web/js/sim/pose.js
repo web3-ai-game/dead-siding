@@ -1,0 +1,23 @@
+/* 士兵姿勢：由狀態算出 18 個關節與槍的位置。命中判定與畫面共用同一組關節，看到哪就打到哪。
+   面朝 +Z、Y 朝上、x>0 是左手邊 */
+export const N = 18, [PEL, CH, NK, HD, SL, EL, WL, SR, ER, WR, HL, KL, AL, TL, HR, KR, AR, TR] = Array(18).keys();
+export const BIND = [[0, .96, 0], [0, 1.27, -.01], [0, 1.50, -.01], [0, 1.77, .02], [.19, 1.425, -.01], [.36, 1.21, -.03], [.50, 1.00, .05], [-.19, 1.425, -.01], [-.36, 1.21, -.03], [-.50, 1.00, .05], [.105, .93, 0], [.12, .50, .02], [.125, .09, -.03], [.14, .035, .15], [-.105, .93, 0], [-.12, .50, .02], [-.125, .09, -.03], [-.14, .035, .15]];
+/* 骨頭：[起, 迄, 上一節]，畫面用 */
+export const BONES = [[PEL, CH, -1], [CH, NK, 0], [NK, HD, 1], [SL, EL, 1], [EL, WL, 3], [SR, ER, 1], [ER, WR, 5], [HL, KL, 0], [KL, AL, 7], [AL, TL, 8], [HR, KR, 0], [KR, AR, 10], [AR, TR, 11]];
+/* 命中膠囊：[起, 迄, 起點比例, 終點比例, 半徑, 部位] */
+export const HIT = [[NK, HD, .42, .78, .118, 'head'], [CH, NK, .12, .74, .168, 'chest'], [PEL, CH, 0, .8, .155, 'belly'], [SL, EL, 0, 1, .062, 'limb'], [EL, WL, 0, 1.2, .052, 'limb'], [SR, ER, 0, 1, .062, 'limb'], [ER, WR, 0, 1.2, .052, 'limb'], [HL, KL, .1, 1, .088, 'limb'], [KL, AL, 0, 1, .066, 'limb'], [AL, TL, -.3, 1, .055, 'limb'], [HR, KR, .1, 1, .088, 'limb'], [KR, AR, 0, 1, .066, 'limb'], [AR, TR, -.3, 1, .055, 'limb']];
+const d3 = (a, b) => Math.hypot(a[0]-b[0], a[1]-b[1], a[2]-b[2]), Lup = d3(BIND[SL], BIND[EL]), Lfo = d3(BIND[EL], BIND[WL]), Lth = d3(BIND[HL], BIND[KL]), Lsh = d3(BIND[KL], BIND[AL]), mix = (a, b, t) => a+(b-a)*t;
+function ik(a, t, l1, l2, pole, mid, end) { let x = t[0]-a[0], y = t[1]-a[1], z = t[2]-a[2], l = Math.hypot(x, y, z) || 1e-6; const m = Math.min(l, (l1+l2)*.998); x /= l; y /= l; z /= l; end[0] = a[0]+x*m; end[1] = a[1]+y*m; end[2] = a[2]+z*m; const c = (l1*l1+m*m-l2*l2)/(2*m), h = Math.sqrt(Math.max(0, l1*l1-c*c)), k = pole[0]*x+pole[1]*y+pole[2]*z; let px = pole[0]-x*k, py = pole[1]-y*k, pz = pole[2]-z*k; const q = Math.hypot(px, py, pz) || 1; px /= q; py /= q; pz /= q; mid[0] = a[0]+x*c+px*h; mid[1] = a[1]+y*c+py*h; mid[2] = a[2]+z*c+pz*h; }
+export const joints = () => Array.from({ length: N }, () => [0, 0, 0]);
+/* e: x y z yaw（身體朝向）aim（瞄準 0..1）ty/tp（瞄準方向）cr（蹲 0..1）ph（步伐）sp（速度 m/s）fl（受擊晃動 -1..1）br（呼吸時間） */
+export function pose(e, J, W) {
+  const s = Math.sin(e.yaw), c = Math.cos(e.yaw), cr = e.cr, a = e.aim, sp = e.sp, run = Math.min(1, sp/4.2), w = (l, x, y, z) => { J[l][0] = e.x+x*c+z*s; J[l][1] = e.y+y; J[l][2] = e.z-x*s+z*c; }, dir = (x, y, z) => [x*c+z*s, y, -x*s+z*c], bob = Math.abs(Math.sin(e.ph))*.045*run, br = Math.sin(e.br*1.7)*.006, dy = e.ty-e.yaw, tw = Math.atan2(Math.sin(dy), Math.cos(dy))*.8;
+  const ph = .95-cr*.40-run*.05+bob-a*.02, ln = .03+run*.13+a*.07+cr*.05+(e.fl || 0)*-.12, rl = (e.fr || 0)*.1; w(PEL, 0, ph, -.02*run); const y1 = ph+.31, cx = rl+Math.sin(tw)*.02; w(CH, cx, y1, ln*.75); w(NK, cx+rl*.4, y1+.225+br, ln*1.35); const lk = Math.max(-.6, Math.min(.6, e.tp)), hx = Math.sin(tw)*.10; w(HD, cx+rl*.6+hx*.5-a*.02, y1+.225+.268-Math.abs(lk)*.03, ln*1.35+.05+Math.cos(tw)*.035-lk*.09);
+  const st = Math.sin(tw+a*-.45), ct = Math.cos(tw+a*-.45), sh = (l, x) => w(l, cx+rl*.3+x*ct, y1+.15+br, ln*1.15-x*st); sh(SL, .19); sh(SR, -.19);
+  /* 腿：站、走、單膝跪 */
+  const stride = Math.min(.42, sp*.105), leg = (sd, H_, K_, A_, T_, o) => { const p = e.ph+o, f = Math.sin(p)*stride, up = sp > .1 ? Math.max(0, Math.cos(p))*(.07+.13*run) : 0; let fz = f, fy = .09+up, fx = sd*.13; const kn = cr*(1-Math.min(1, sp/.8)); if (kn > 0) { fz = mix(fz, sd > 0 ? .30 : -.36, kn); fy = mix(fy, sd > 0 ? .09 : .13, kn); fx = mix(fx, sd*.15, kn); } else if (a > 0 && sp < .1) fz += sd*.13*a; w(H_, sd*.105, ph-.03, -.02*run); ik(J[H_], [e.x+fx*c+fz*s, e.y+fy, e.z-fx*s+fz*c], Lth, Lsh, dir(sd*(.12+kn*.25), sd < 0 ? -kn*1.3 : .1, 1), J[K_], J[A_]); const tp = up*2.2, t = dir(.015*sd, -.055-tp*.12+(sd < 0 ? -.03*kn : 0), .18-tp*.05); J[T_][0] = J[A_][0]+t[0]; J[T_][1] = J[A_][1]+t[1]; J[T_][2] = J[A_][2]+t[2]; }; leg(1, HL, KL, AL, TL, 0); leg(-1, HR, KR, AR, TR, Math.PI);
+  /* 槍：托底、方向。未瞄準時斜指地面 */
+  const ty = mix(e.yaw+.75, e.ty, a), tp = mix(-.62+Math.sin(e.ph*2)*.04*run, e.tp, a), cp = Math.cos(tp), gd = [Math.sin(ty)*cp, Math.sin(tp), Math.cos(ty)*cp], S = J[SR], o = dir(mix(.03, .045, a), mix(-.10, .015, a), mix(.12, .07, a)); const gp = W.p, gx = W.d; for (let k = 0; k < 3; k++) { gp[k] = S[k]+o[k]; gx[k] = gd[k]; }
+  const gr = [gp[0]+gd[0]*.30, gp[1]+gd[1]*.30-.085, gp[2]+gd[2]*.30], fg = [gp[0]+gd[0]*.62, gp[1]+gd[1]*.62-.05, gp[2]+gd[2]*.62]; ik(S, gr, Lup, Lfo, dir(-.75, -.8, -.25), J[ER], J[WR]); ik(J[SL], fg, Lup, Lfo, dir(.55, -1, .1), J[EL], J[WL]); return J;
+}
+export const capsule = (J, h, a, b) => { const p = J[h[0]], q = J[h[1]]; for (let k = 0; k < 3; k++) { a[k] = p[k]+(q[k]-p[k])*h[2]; b[k] = p[k]+(q[k]-p[k])*h[3]; } };

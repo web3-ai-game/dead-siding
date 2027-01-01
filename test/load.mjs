@@ -1,0 +1,2 @@
+import { readFileSync } from 'node:fs'; import { gunzipSync } from 'node:zlib'; import { World } from '../web/js/sim/world.js';
+const u = f => new URL('../web/data/'+f, import.meta.url), b = gunzipSync(readFileSync(u('map.bin'))); export const world = new World(JSON.parse(readFileSync(u('map.json'))), b.buffer.slice(b.byteOffset, b.byteOffset+b.length)), feel = JSON.parse(readFileSync(u('feel.json')));
