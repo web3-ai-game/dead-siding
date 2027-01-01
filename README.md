@@ -2,6 +2,8 @@
 
 A first-person raid shooter that runs in a browser tab. Pick your loadout, go into a rail yard at night, search crates and bodies, and get out through a gate on the far side within eight minutes. Die in there and your armor, grenades and medkits are gone.
 
+**Play it: https://dead-siding.35-185-241-146.sslip.io** (desktop Chrome, first load is about 33 MB)
+
 No game engine, no bundler, no npm install. three.js is the only dependency, and it is in the repo.
 
 ![Lobby](docs/lobby.jpg)
@@ -50,7 +52,7 @@ node --test test/
 
 ## Host it
 
-The `Dockerfile` runs on Cloud Run or anywhere else that takes a container. Two optional settings turn on accounts:
+The live site runs on one small Ubuntu server behind Caddy: `bash deploy/pack.sh out.tgz` builds the package and `deploy/setup.sh` installs or updates it. The `Dockerfile` runs on Cloud Run or anywhere else that takes a container. Two optional settings turn on accounts:
 
 - `GOOGLE_ID`: a Google OAuth client ID for a web app. Add your site, with a trailing slash, as an authorized redirect URI. Only the `openid` scope is requested, so the server never sees names or email addresses.
 - `FIRESTORE`: `projects/PROJECT/databases/DATABASE`, where saves are kept. The service account needs the Cloud Datastore User role.

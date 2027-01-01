@@ -1,0 +1,4 @@
+# play.example.com 由 setup.sh 換成正式網域；Caddy 自動申請 TLS 憑證。壓縮檔由遊戲伺服器自己給，這裡不再壓一次
+play.example.com {
+	reverse_proxy 127.0.0.1:8095
+}

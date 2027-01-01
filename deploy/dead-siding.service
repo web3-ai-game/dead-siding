@@ -1,0 +1,23 @@
+[Unit]
+Description=Dead Siding web server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=siding
+Group=siding
+WorkingDirectory=/srv/dead-siding/app
+Environment=NODE_ENV=production PORT=8095
+ExecStart=/usr/bin/env node server/server.mjs
+Restart=always
+RestartSec=2
+MemoryMax=400M
+CPUQuota=80%
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target
